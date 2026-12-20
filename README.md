@@ -1,3 +1,52 @@
-# New repo
+# Boîte Éphémère
 
-This repo was created by a Cursor cloud agent.
+Application SaaS en français pour générer des adresses e-mail temporaires réelles, recevoir les messages (notamment les codes OTP) et appliquer un quota gratuit côté serveur.
+
+## Offre gratuite
+
+- 3 adresses temporaires
+- 10 messages reçus au total, partagés entre ces adresses
+- Détection et copie des codes de vérification
+
+L'offre Pro (adresses et messages illimités, conservation prolongée, domaines personnalisés) est présentée dans l'interface. Le paiement n'est pas encore branché : les visiteurs peuvent seulement réserver un accès anticipé, sans saisir de carte.
+
+## Architecture
+
+- Next.js App Router, compatible Vercel (fonctions serverless Node.js)
+- Fournisseur d'e-mail interchangeable (`src/lib/email`) : [mail.tm](https://mail.tm) aujourd'hui, SMTP / domaine personnalisé plus tard
+- Stockage via une couche unique (`src/lib/db.ts`) :
+  - en local : PGlite dans `.pglite/`
+  - en production (Vercel, Grok Build, autre hébergeur serverless) : Postgres
+
+Les quotas, sessions et réservations Pro doivent survivre aux redémarrages. Un fichier SQLite ou PGlite local ne convient pas sur Vercel : le système de fichiers est éphémère.
+
+## Développement local
+
+```bash
+npm install
+npm run dev
+```
+
+Aucune base externe n'est requise en local. L'application crée `.pglite/` automatiquement.
+
+## Déploiement Vercel
+
+1. Poussez ce dépôt sur GitHub, puis importez-le dans Vercel.
+2. Créez une base Postgres (Vercel Postgres, Neon, Supabase, etc.).
+3. Ajoutez l'une de ces variables d'environnement au projet Vercel :
+   - `DATABASE_URL` (recommandé)
+   - ou `POSTGRES_URL` / `POSTGRES_PRISMA_URL`
+   - pour les migrations : `DATABASE_URL_UNPOOLED` ou `POSTGRES_URL_NON_POOLING` si votre fournisseur les expose
+4. Laissez la commande de build par défaut : `npm run build`. Elle compile Next.js puis applique `migrations/*.sql`.
+5. Associez votre domaine dans Vercel.
+
+Sans `DATABASE_URL` (ou équivalent Postgres), l'application refuse de démarrer en production serverless afin de ne pas contourner les quotas.
+
+`mail.tm` ne demande pas de clé API. Aucun secret n'est nécessaire pour la réception actuelle.
+
+## Tests
+
+```bash
+npm test
+npm run build
+```
