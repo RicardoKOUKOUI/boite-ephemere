@@ -40,6 +40,12 @@ export async function rateLimit(
 }
 
 export function storageFailure(error: unknown) {
+  if (error instanceof Error && error.name === "SessionRateLimitError") {
+    return frenchError(
+      "Trop de sessions ont été ouvertes depuis ce réseau. Patientez un instant.",
+      429,
+    );
+  }
   const message = error instanceof Error ? error.message : "";
   if (message.includes("DATABASE_URL")) {
     return frenchError(

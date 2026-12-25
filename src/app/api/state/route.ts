@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await ensureSession();
+    const session = await ensureSession(request);
     if (!(await rateLimit(`state:${session.id}`, 40, 60_000))) {
       return frenchError("Trop de requêtes. Patientez un instant.", 429);
     }

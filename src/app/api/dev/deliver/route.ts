@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const session = await ensureSession();
+    const session = await ensureSession(request);
     let body: {
       mailboxId?: string;
       subject?: string;

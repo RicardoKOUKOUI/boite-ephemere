@@ -6,11 +6,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await ensureSession();
+    const session = await ensureSession(request);
     if (!(await rateLimit(`read:${session.id}`, 60, 60_000))) {
       return frenchError("Trop de requêtes. Patientez un instant.", 429);
     }

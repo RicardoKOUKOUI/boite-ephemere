@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const session = await ensureSession();
+    const session = await ensureSession(request);
     if (!(await rateLimit(`create:${session.id}`, 8, 60_000))) {
       return frenchError("Trop de tentatives. Patientez un instant.", 429);
     }

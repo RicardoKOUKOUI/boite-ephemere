@@ -181,21 +181,19 @@ export async function createMailboxForSession(
     };
   }
 
-  const ipHash = ip ? await hashIp(ip) : null;
-  if (ipHash) {
-    const usage = await sql<{ mailboxes_created: number }>(
-      `insert into ip_usage (ip_hash, day, mailboxes_created)
-       values ($1, current_date, 0)
-       on conflict (ip_hash, day) do update set mailboxes_created = ip_usage.mailboxes_created
-       returning mailboxes_created`,
-      [ipHash],
-    );
-    if ((usage[0]?.mailboxes_created ?? 0) >= IP_MAILBOX_DAILY_LIMIT) {
-      return {
-        error: "Trop d'adresses ont été créées aujourd'hui depuis ce réseau. Réessayez demain.",
-        status: 429,
-      };
-    }
+  const ipHash = await hashIp(ip ?? "unknown");
+  const usage = await sql<{ mailboxes_created: number }>(
+    `insert into ip_usage (ip_hash, day, mailboxes_created)
+     values ($1, current_date, 0)
+     on conflict (ip_hash, day) do update set mailboxes_created = ip_usage.mailboxes_created
+     returning mailboxes_created`,
+    [ipHash],
+  );
+  if ((usage[0]?.mailboxes_created ?? 0) >= IP_MAILBOX_DAILY_LIMIT) {
+    return {
+      error: "Trop d'adresses ont été créées aujourd'hui depuis ce réseau. Réessayez demain.",
+      status: 429,
+    };
   }
 
   const provider = getEmailProvider();
@@ -219,15 +217,13 @@ export async function createMailboxForSession(
        returning *`,
       [id, sessionId, created.address, provider.id, created.providerAccountId, encrypted],
     );
-    if (ipHash) {
-      await query(
-        `insert into ip_usage (ip_hash, day, mailboxes_created)
-         values ($1, current_date, 1)
-         on conflict (ip_hash, day)
-         do update set mailboxes_created = ip_usage.mailboxes_created + 1`,
-        [ipHash],
-      );
-    }
+    await query(
+      `insert into ip_usage (ip_hash, day, mailboxes_created)
+       values ($1, current_date, 1)
+       on conflict (ip_hash, day)
+       do update set mailboxes_created = ip_usage.mailboxes_created + 1`,
+      [ipHash],
+    );
     return rows[0] ?? null;
   });
 

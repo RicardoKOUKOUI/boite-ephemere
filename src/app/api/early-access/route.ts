@@ -10,7 +10,7 @@ const PLANS = new Set(["pro-mensuel", "pro-annuel"]);
 
 export async function POST(request: Request) {
   try {
-    const session = await ensureSession();
+    const session = await ensureSession(request);
     if (!(await rateLimit(`early:${session.id}`, 6, 60_000))) {
       return frenchError("Trop de tentatives. Patientez un instant.", 429);
     }
