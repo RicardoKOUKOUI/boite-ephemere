@@ -52,18 +52,21 @@ async function copyText(value: string) {
 }
 
 function RevealTitle({ text }: { text: string }) {
+  const words = text.split(" ");
   return (
     <h1 className="display studio-title">
-      {text.split(" ").map((word, index) => (
-        <span className="word-mask" key={`${word}-${index}`}>
-          <motion.span
-            initial={{ y: "115%" }}
-            animate={{ y: "0%" }}
-            transition={{ ...springs.scene, delay: 0.06 + index * 0.045 }}
-          >
-            {word}
-            {index < text.split(" ").length - 1 ? " " : ""}
-          </motion.span>
+      {words.map((word, index) => (
+        <span key={`${word}-${index}`}>
+          <span className="word-mask">
+            <motion.span
+              initial={{ y: "115%" }}
+              animate={{ y: "0%" }}
+              transition={{ ...springs.scene, delay: 0.06 + index * 0.045 }}
+            >
+              {word}
+            </motion.span>
+          </span>
+          {index < words.length - 1 ? " " : null}
         </span>
       ))}
     </h1>
@@ -363,7 +366,9 @@ export function BoiteApp() {
                     <span className="address-value" aria-label={activeMailbox.address}>
                       <RevealChars value={activeMailbox.address.split("@")[0] ?? activeMailbox.address} />
                       <wbr />
-                      @{activeMailbox.address.split("@")[1] ?? ""}
+                      <span className="address-domain">
+                        @{activeMailbox.address.split("@")[1] ?? ""}
+                      </span>
                     </span>
                   </motion.div>
                 </AnimatePresence>
@@ -743,14 +748,16 @@ export function BoiteApp() {
                           placeholder="vous@exemple.fr"
                         />
                       </label>
-                      <p className="meta">
-                        Aucun numéro de carte n&apos;est demandé. Cette étape enregistre seulement
-                        votre réservation.
-                      </p>
                     </>
                   )}
                 </div>
                 <div className="modal-actions">
+                  {!reserveMessage && !state?.earlyAccessReserved ? (
+                    <p className="meta modal-note">
+                      Aucun numéro de carte n&apos;est demandé. Cette étape enregistre seulement
+                      votre réservation.
+                    </p>
+                  ) : null}
                   <button className="btn btn-ghost" onClick={() => setUpgradeOpen(false)}>
                     Fermer
                   </button>
