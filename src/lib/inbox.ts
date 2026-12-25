@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { accessFor, quotaTier, type AccessLevel } from "./access";
+import { findUserById } from "./auth";
 import { decryptJson, encryptJson, hashIp } from "./crypto";
 import { sql, withTransaction } from "./db";
 import { createMailboxWithFallback, getEmailProvider, getEmailProviderById } from "./email";
@@ -6,15 +8,14 @@ import type { ProviderCredentials } from "./email/types";
 import { isProviderWelcomeMessage } from "./email/identity";
 import { extractOtp } from "./otp";
 import {
-  FREE_MAILBOX_LIMIT,
-  FREE_MESSAGE_LIMIT,
   IP_MAILBOX_DAILY_LIMIT,
-  PRO_MAILBOX_LIMIT,
-  PRO_MESSAGE_LIMIT,
   SYNC_MIN_INTERVAL_MS,
   canCreateMailbox,
   isMessageQuotaReached,
+  mailboxLimitFor,
+  messageLimitFor,
   remainingMessageSlots,
+  type QuotaTier,
 } from "./quotas";
 import { clipBody, htmlToText, sanitizeEmailHtml } from "./sanitize";
 
@@ -43,6 +44,7 @@ export type MessageDetail = MessageListItem & {
 
 export type AppState = {
   plan: "free" | "pro";
+  access: AccessLevel;
   quotas: {
     mailboxesUsed: number;
     mailboxesLimit: number;
@@ -115,9 +117,23 @@ async function saveCredentials(mailboxId: string, credentials: ProviderCredentia
   ]);
 }
 
-async function sessionIsPro(sessionId: string): Promise<boolean> {
-  const rows = await sql<{ plan: string }>("select plan from sessions where id = $1", [sessionId]);
-  return rows[0]?.plan === "pro";
+async function sessionQuotaTier(sessionId: string): Promise<QuotaTier> {
+  const rows = await sql<{ plan: string; user_id: string | null }>(
+    "select plan, user_id from sessions where id = $1",
+    [sessionId],
+  );
+  const session = rows[0];
+  if (session?.user_id) {
+    const user = await findUserById(session.user_id);
+    if (user) return quotaTier(accessFor(user));
+  }
+  return session?.plan === "pro" ? "pro" : "free";
+}
+
+function mailboxLimitMessage(tier: QuotaTier): string {
+  if (tier === "pro" || tier === true) return "Vous avez atteint la limite d'adresses Pro.";
+  if (tier === "beta") return "Vous avez atteint la limite de 8 adresses du mode bêta.";
+  return "Vous avez atteint la limite de 3 adresses temporaires gratuites.";
 }
 
 export async function getAppState(
@@ -153,12 +169,20 @@ export async function getAppState(
     "select coalesce((select locked_count from session_locks where session_id = $1), 0) as locked_count",
     [sessionId],
   );
-  const pro = await sessionIsPro(sessionId);
-  const mailboxesLimit = pro ? PRO_MAILBOX_LIMIT : FREE_MAILBOX_LIMIT;
-  const messagesLimit = pro ? PRO_MESSAGE_LIMIT : FREE_MESSAGE_LIMIT;
+  const tier = await sessionQuotaTier(sessionId);
+  const accessRows = await sql<{ user_id: string | null }>(
+    "select user_id from sessions where id = $1",
+    [sessionId],
+  );
+  const user = accessRows[0]?.user_id ? await findUserById(accessRows[0].user_id) : null;
+  const access = user ? accessFor(user) : tier === "pro" ? "pro" : "free";
+  const mailboxesLimit = mailboxLimitFor(tier);
+  const messagesLimit = messageLimitFor(tier);
+  const paid = tier === "pro" || tier === true;
 
   return {
-    plan: pro ? "pro" : "free",
+    plan: paid ? "pro" : "free",
+    access,
     quotas: {
       mailboxesUsed: mailboxes.length,
       mailboxesLimit,
@@ -168,8 +192,8 @@ export async function getAppState(
     mailboxes: mailboxes.map(publicMailbox),
     messages: messages.map(listItem),
     lockedCount: Number(locked[0]?.locked_count ?? 0),
-    mailboxLimitReached: !canCreateMailbox(mailboxes.length, pro),
-    messageLimitReached: isMessageQuotaReached(messagesUsed, pro),
+    mailboxLimitReached: !canCreateMailbox(mailboxes.length, tier),
+    messageLimitReached: isMessageQuotaReached(messagesUsed, tier),
     earlyAccessReserved: reserved.length > 0,
     provider: getEmailProvider().id,
   };
@@ -184,14 +208,12 @@ export async function createMailboxForSession(
     [sessionId],
   );
   const used = Number(existing[0]?.count ?? 0);
-  const pro = await sessionIsPro(sessionId);
-  if (!canCreateMailbox(used, pro)) {
+  const tier = await sessionQuotaTier(sessionId);
+  if (!canCreateMailbox(used, tier)) {
     return {
-      error: pro
-        ? "Vous avez atteint la limite d'adresses Pro."
-        : "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
+      error: mailboxLimitMessage(tier),
       status: 403,
-      upgrade: !pro,
+      upgrade: tier !== "pro" && tier !== true,
     };
   }
 
@@ -220,7 +242,7 @@ export async function createMailboxForSession(
       "select count(*)::text as count from mailboxes where session_id = $1",
       [sessionId],
     );
-    if (!canCreateMailbox(Number(countRows[0]?.count ?? 0), pro)) {
+    if (!canCreateMailbox(Number(countRows[0]?.count ?? 0), tier)) {
       return null;
     }
     const rows = await query<MailboxRow>(
@@ -242,11 +264,9 @@ export async function createMailboxForSession(
 
   if (!inserted) {
     return {
-      error: pro
-        ? "Vous avez atteint la limite d'adresses Pro."
-        : "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
+      error: mailboxLimitMessage(tier),
       status: 403,
-      upgrade: !pro,
+      upgrade: tier !== "pro" && tier !== true,
     };
   }
 
@@ -265,7 +285,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
     "select * from mailboxes where session_id = $1 order by created_at asc",
     [sessionId],
   );
-  const pro = await sessionIsPro(sessionId);
+  const tier = await sessionQuotaTier(sessionId);
   let lockedCount = 0;
 
   for (const mailbox of mailboxes) {
@@ -299,7 +319,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
         "select count(*)::text as count from messages where session_id = $1",
         [sessionId],
       );
-      if (remainingMessageSlots(Number(count ?? 0), pro) <= 0) {
+      if (remainingMessageSlots(Number(count ?? 0), tier) <= 0) {
         lockedCount += 1;
         continue;
       }
@@ -318,7 +338,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
           "select count(*)::text as count from messages where session_id = $1",
           [sessionId],
         );
-        if (remainingMessageSlots(Number(countRows[0]?.count ?? 0), pro) <= 0) {
+        if (remainingMessageSlots(Number(countRows[0]?.count ?? 0), tier) <= 0) {
           lockedCount += 1;
           return;
         }

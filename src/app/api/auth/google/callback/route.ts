@@ -54,6 +54,7 @@ export async function GET(request: Request) {
       email: normalizeEmail(profile.email),
       name: profile.name ?? null,
     });
+    if (user.disabled) return fail("compte-desactive");
     await createUserSession(user.id, request);
     return NextResponse.redirect(`${origin}/?connexion=ok`);
   } catch {

@@ -43,6 +43,12 @@ export function storageFailure(error: unknown) {
   if (error instanceof Error && error.name === "AuthRequiredError") {
     return frenchError("Connectez-vous pour continuer.", 401);
   }
+  if (error instanceof Error && error.name === "AccountDisabledError") {
+    return frenchError("Ce compte est désactivé.", 403);
+  }
+  if (error instanceof Error && error.name === "AdminRequiredError") {
+    return frenchError("Accès administrateur requis.", 403);
+  }
   if (error instanceof Error && error.name === "SessionRateLimitError") {
     return frenchError(
       "Trop de sessions ont été ouvertes depuis ce réseau. Patientez un instant.",

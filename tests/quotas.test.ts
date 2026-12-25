@@ -19,3 +19,9 @@ test("partage 10 messages entre les adresses", () => {
   assert.equal(remainingMessageSlots(10), 0);
   assert.equal(isMessageQuotaReached(10), true);
 });
+
+test("ouvre un quota bêta plus large", () => {
+  assert.equal(canCreateMailbox(7, "beta"), true);
+  assert.equal(canCreateMailbox(8, "beta"), false);
+  assert.equal(remainingMessageSlots(10, "beta"), 30);
+});

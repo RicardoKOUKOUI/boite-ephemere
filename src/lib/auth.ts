@@ -5,6 +5,8 @@ import { sql } from "./db";
 const scrypt = promisify(scryptCallback);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export type UserRole = "user" | "admin" | "beta";
+
 export type UserRow = {
   id: string;
   email: string;
@@ -13,6 +15,8 @@ export type UserRow = {
   google_sub: string | null;
   plan: string;
   plan_expires_at: string | Date | null;
+  role: string;
+  disabled: boolean;
 };
 
 export type PublicUser = {
@@ -20,6 +24,7 @@ export type PublicUser = {
   email: string;
   name: string | null;
   plan: "free" | "pro";
+  role: UserRole;
 };
 
 export function normalizeEmail(value: string): string {
@@ -55,12 +60,18 @@ export function isProActive(user: Pick<UserRow, "plan" | "plan_expires_at">): bo
   return new Date(user.plan_expires_at).getTime() > Date.now();
 }
 
+export function normalizeRole(value: string | null | undefined): UserRole {
+  return value === "admin" || value === "beta" ? value : "user";
+}
+
 export function publicUser(user: UserRow): PublicUser {
+  const role = normalizeRole(user.role);
   return {
     id: user.id,
     email: user.email,
     name: user.name,
-    plan: isProActive(user) ? "pro" : "free",
+    plan: role === "admin" || isProActive(user) ? "pro" : "free",
+    role,
   };
 }
 
@@ -83,14 +94,15 @@ export async function createPasswordUser(input: {
   email: string;
   password: string;
   name?: string;
+  role?: UserRole;
 }): Promise<UserRow> {
   const id = randomUUID();
   const passwordHash = await hashPassword(input.password);
   const rows = await sql<UserRow>(
-    `insert into users (id, email, name, password_hash)
-     values ($1, $2, $3, $4)
+    `insert into users (id, email, name, password_hash, role)
+     values ($1, $2, $3, $4, $5)
      returning *`,
-    [id, input.email, input.name?.trim() || null, passwordHash],
+    [id, input.email, input.name?.trim() || null, passwordHash, input.role ?? "user"],
   );
   if (!rows[0]) throw new Error("Création du compte impossible");
   return rows[0];
