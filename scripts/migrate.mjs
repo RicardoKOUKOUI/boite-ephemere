@@ -62,5 +62,6 @@ try {
     }
   }
 } finally {
+  await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
   await client.end();
 }
