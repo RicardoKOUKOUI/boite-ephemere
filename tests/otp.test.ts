@@ -9,6 +9,13 @@ test("détecte un code OTP annoncé en français", () => {
   );
 });
 
+test("n'extrait pas un mot français à la place du code", () => {
+  assert.equal(
+    extractOtp("Votre code", "Votre code de vérification est 482193"),
+    "482193",
+  );
+});
+
 test("détecte un code groupé", () => {
   assert.equal(extractOtp("Use 123 456 to sign in"), "123456");
 });

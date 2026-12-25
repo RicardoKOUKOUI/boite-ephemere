@@ -40,6 +40,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local Neon claim metadata
+.neon
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Mailbox = { id: string; address: string; createdAt: string };
 type MessageListItem = {
@@ -60,6 +61,7 @@ export function BoiteApp() {
   const [email, setEmail] = useState("");
   const [reserving, setReserving] = useState(false);
   const [reserveMessage, setReserveMessage] = useState<string | null>(null);
+  const previousMessagesUsed = useRef<number | null>(null);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -81,6 +83,16 @@ export function BoiteApp() {
         if (!response.ok) throw new Error(data.error || "Actualisation impossible");
         setState(data);
         setError(null);
+        const used = data.quotas.messagesUsed;
+        if (previousMessagesUsed.current !== null && used > previousMessagesUsed.current) {
+          const remaining = Math.max(0, data.quotas.messagesLimit - used);
+          showToast(
+            remaining > 0
+              ? `Nouveau message. Il vous reste ${remaining} message${remaining > 1 ? "s" : ""}.`
+              : "Nouveau message. Quota gratuit atteint.",
+          );
+        }
+        previousMessagesUsed.current = used;
         if (!id && data.mailboxes[0]) setSelectedMailboxId(data.mailboxes[0].id);
         if (data.messageLimitReached || data.lockedCount > 0) {
           setUpgradeReason("messages");
@@ -103,7 +115,7 @@ export function BoiteApp() {
     if (!state?.mailboxes.length) return;
     const timer = window.setInterval(() => {
       void refresh(selectedMailboxId, true);
-    }, 6000);
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [refresh, selectedMailboxId, state?.mailboxes.length]);
 
@@ -136,7 +148,10 @@ export function BoiteApp() {
         throw new Error(data.error || "Création impossible");
       }
       if (data.mailbox) setSelectedMailboxId(data.mailbox.id);
-      if (data.state) setState(data.state);
+      if (data.state) {
+        setState(data.state);
+        previousMessagesUsed.current = data.state.quotas.messagesUsed;
+      }
       setSelectedMessage(null);
       showToast("Adresse temporaire créée");
     } catch (err) {
@@ -192,10 +207,29 @@ export function BoiteApp() {
 
   const quotas = state?.quotas;
   const mailboxQuotaWarn = (quotas?.mailboxesUsed ?? 0) >= 3;
-  const messageQuotaWarn = (quotas?.messagesUsed ?? 0) >= 10;
+  const messagesRemaining = Math.max(
+    0,
+    (quotas?.messagesLimit ?? 10) - (quotas?.messagesUsed ?? 0),
+  );
+  const messageQuotaWarn = messagesRemaining <= 2;
+  const messageLimit = quotas?.messagesLimit ?? 10;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="app-shell">
+      <div className="aurora" aria-hidden="true" />
+      <motion.div
+        className="orb orb-a"
+        aria-hidden="true"
+        animate={{ x: [0, 36, -12, 0], y: [0, 22, 8, 0] }}
+        transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+      />
+      <motion.div
+        className="orb orb-b"
+        aria-hidden="true"
+        animate={{ x: [0, -28, 16, 0], y: [0, -18, 14, 0] }}
+        transition={{ duration: 19, repeat: Infinity, ease: "easeInOut" }}
+      />
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">Bé</div>
@@ -211,41 +245,112 @@ export function BoiteApp() {
             </strong>{" "}
             adresses
           </span>
-          <span className={`chip ${messageQuotaWarn ? "warn" : ""}`}>
-            <strong>
-              {quotas?.messagesUsed ?? 0} / {quotas?.messagesLimit ?? 10}
-            </strong>{" "}
-            messages
-          </span>
+          <motion.span
+            key={messagesRemaining}
+            className={`chip chip-live ${messageQuotaWarn ? "warn" : ""}`}
+            initial={{ scale: 0.92, opacity: 0.4 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", bounce: 0.28, visualDuration: 0.35 }}
+          >
+            <strong>{messagesRemaining}</strong> message{messagesRemaining > 1 ? "s" : ""} restant
+            {messagesRemaining > 1 ? "s" : ""}
+          </motion.span>
         </div>
       </header>
 
-      <section className="hero">
-        <h1 className="display">Une adresse jetable, une vraie boîte de réception.</h1>
+      <motion.section
+        className="hero"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", bounce: 0.18, visualDuration: 0.55 }}
+      >
+        <p className="eyebrow">Boîte de réception instantanée</p>
+        <h1 className="display">Une adresse crédible. Une vraie boîte, tout de suite.</h1>
         <p>
-          Générez un e-mail temporaire fonctionnel pour vous inscrire ou vous connecter,
-          recevez les messages en direct et copiez les codes OTP en un clic. L&apos;offre
-          gratuite comprend 3 adresses temporaires et 10 messages reçus au total, partagés
-          entre ces adresses.
+          Générez un e-mail temporaire au format réaliste, recevez les messages en direct
+          et copiez les codes OTP en un clic. Chaque message reçu diminue immédiatement
+          votre quota gratuit.
         </p>
         <div className="hero-actions">
-          <button className="btn btn-primary" onClick={() => void generate()} disabled={creating}>
+          <motion.button
+            className="btn btn-primary"
+            onClick={() => void generate()}
+            disabled={creating}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+          >
             {creating ? "Création en cours…" : "Générer une adresse"}
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             className="btn btn-ghost"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
             onClick={() => {
               setUpgradeReason("pro");
               setUpgradeOpen(true);
             }}
           >
             Découvrir Pro
-          </button>
+          </motion.button>
         </div>
         {error ? <p className="error-text">{error}</p> : null}
-      </section>
+      </motion.section>
 
-      <section className="workspace">
+      <motion.section
+        className={`quota-board ${messageQuotaWarn ? "warn" : ""}`}
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.05, type: "spring", bounce: 0.16, visualDuration: 0.5 }}
+        aria-live="polite"
+      >
+        <div>
+          <p className="eyebrow">Quota gratuit</p>
+          <div className="quota-board-main">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.strong
+                key={messagesRemaining}
+                className="quota-number display"
+                initial={{ y: 18, opacity: 0, scale: 0.86 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: -16, opacity: 0, scale: 0.9 }}
+                transition={{ type: "spring", bounce: 0.28, visualDuration: 0.38 }}
+              >
+                {messagesRemaining}
+              </motion.strong>
+            </AnimatePresence>
+            <div>
+              <strong>
+                message{messagesRemaining > 1 ? "s" : ""} restant
+                {messagesRemaining > 1 ? "s" : ""}
+              </strong>
+              <p className="meta">
+                Chaque e-mail reçu retire 1 message, tout de suite. Il en reste{" "}
+                {messagesRemaining} sur {messageLimit}.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="quota-pips" aria-hidden="true">
+          {Array.from({ length: messageLimit }, (_, index) => {
+            const filled = index < messagesRemaining;
+            return (
+              <motion.span
+                key={index}
+                className={`quota-pip ${filled ? "on" : "off"}`}
+                animate={{ scale: filled ? 1 : 0.82, opacity: filled ? 1 : 0.28 }}
+                transition={{ type: "spring", bounce: 0.2, visualDuration: 0.32 }}
+              />
+            );
+          })}
+        </div>
+      </motion.section>
+
+      <motion.section
+        className="workspace"
+        initial={{ opacity: 0, y: 22 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.08, type: "spring", bounce: 0.16, visualDuration: 0.55 }}
+      >
         {loading ? (
           <div className="empty">Préparation de votre espace…</div>
         ) : !activeMailbox ? (
@@ -258,7 +363,18 @@ export function BoiteApp() {
             <div className="address-bar">
               <div>
                 <div className="meta">Adresse active</div>
-                <div className="address-value">{activeMailbox.address}</div>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={activeMailbox.address}
+                    className="address-value"
+                    initial={{ opacity: 0, y: 10, filter: "blur(6px)" }}
+                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, y: -8, filter: "blur(6px)" }}
+                    transition={{ type: "spring", bounce: 0.12, visualDuration: 0.4 }}
+                  >
+                    {activeMailbox.address}
+                  </motion.div>
+                </AnimatePresence>
               </div>
               <button
                 className="btn btn-secondary"
@@ -313,8 +429,9 @@ export function BoiteApp() {
               <div className="paywall">
                 <strong>Quota gratuit de messages atteint.</strong>
                 <p>
-                  Vous avez reçu {state?.quotas.messagesUsed ?? 10} / 10 messages, partagés
-                  entre vos adresses.
+                  Il vous reste {Math.max(0, (state?.quotas.messagesLimit ?? 10) - (state?.quotas.messagesUsed ?? 10))} message
+                  {(state?.quotas.messagesLimit ?? 10) - (state?.quotas.messagesUsed ?? 10) > 1 ? "s" : ""}.
+                  Les 10 messages gratuits sont partagés entre vos adresses.
                   {(state?.lockedCount ?? 0) > 0
                     ? ` ${state?.lockedCount} nouveau${(state?.lockedCount ?? 0) > 1 ? "x" : ""} message${(state?.lockedCount ?? 0) > 1 ? "s" : ""} attend${(state?.lockedCount ?? 0) > 1 ? "ent" : ""} d&apos;être débloqué${(state?.lockedCount ?? 0) > 1 ? "s" : ""}.`
                     : " Les prochains messages restent verrouillés sur l'offre gratuite."}{" "}
@@ -345,9 +462,14 @@ export function BoiteApp() {
             <div className="split">
               <div className="inbox-list">
                 {state?.messages.length ? (
-                  state.messages.map((message) => (
-                    <button
+                  <AnimatePresence initial={false}>
+                  {state.messages.map((message) => (
+                    <motion.button
                       key={message.id}
+                      layout
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
                       className={`inbox-item ${selectedMessage?.id === message.id ? "active" : ""} ${message.seen ? "" : "unread"}`}
                       onClick={() => void openMessage(message.id)}
                     >
@@ -359,8 +481,9 @@ export function BoiteApp() {
                       {message.otpCode ? (
                         <div className="meta">Code détecté : {message.otpCode}</div>
                       ) : null}
-                    </button>
-                  ))
+                    </motion.button>
+                  ))}
+                  </AnimatePresence>
                 ) : (
                   <div className="empty">
                     En attente du premier message. Utilisez cette adresse sur un site, le
@@ -407,7 +530,7 @@ export function BoiteApp() {
                       <iframe
                         title="Contenu du message"
                         sandbox=""
-                        srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;color:#14201b;line-height:1.5;padding:8px;} a{color:#0f6b52;}</style></head><body>${selectedMessage.htmlBody}</body></html>`}
+                        srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;color:#14201b;line-height:1.5;padding:8px;background:#fff;} a{color:#0f6b52;}</style></head><body>${selectedMessage.htmlBody}</body></html>`}
                       />
                     ) : (
                       <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit" }}>
@@ -425,7 +548,7 @@ export function BoiteApp() {
             </div>
           </>
         )}
-      </section>
+      </motion.section>
 
       <section className="pricing" id="tarifs">
         <article className="price-card">
@@ -476,9 +599,23 @@ export function BoiteApp() {
         seulement réserver un accès anticipé, sans saisir de carte.
       </footer>
 
+      <AnimatePresence>
       {upgradeOpen ? (
-        <div className="modal-backdrop" onClick={() => setUpgradeOpen(false)}>
-          <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <motion.div
+          className="modal-backdrop"
+          onClick={() => setUpgradeOpen(false)}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <motion.div
+            className="modal"
+            onClick={(event) => event.stopPropagation()}
+            initial={{ opacity: 0, y: 28, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.98 }}
+            transition={{ type: "spring", bounce: 0.18, visualDuration: 0.4 }}
+          >
             <div className="modal-body">
             <h2 className="display" style={{ marginTop: 0 }}>
               Passer à Pro
@@ -548,11 +685,24 @@ export function BoiteApp() {
                 </button>
               ) : null}
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       ) : null}
+      </AnimatePresence>
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      <AnimatePresence>
+        {toast ? (
+          <motion.div
+            className="toast"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+          >
+            {toast}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

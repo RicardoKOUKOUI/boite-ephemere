@@ -3,6 +3,7 @@ import { decryptJson, encryptJson, hashIp } from "./crypto";
 import { sql, withTransaction } from "./db";
 import { createMailboxWithFallback, getEmailProvider, getEmailProviderById } from "./email";
 import type { ProviderCredentials } from "./email/types";
+import { isProviderWelcomeMessage } from "./email/identity";
 import { extractOtp } from "./otp";
 import {
   FREE_MAILBOX_LIMIT,
@@ -271,7 +272,11 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
       [mailbox.id],
     );
     const knownIds = new Set(known.map((row) => row.provider_message_id));
-    const fresh = summaries.filter((item) => !knownIds.has(item.providerMessageId));
+    const fresh = summaries.filter(
+      (item) =>
+        !knownIds.has(item.providerMessageId) &&
+        !isProviderWelcomeMessage(item.fromAddress, item.subject),
+    );
 
     for (const summary of fresh) {
       const [{ count }] = await sql<{ count: string }>(
