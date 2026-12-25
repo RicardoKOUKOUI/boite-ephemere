@@ -6,6 +6,7 @@ import pg from "pg";
 import {
   isServerlessProduction,
   resolveDatabaseUrl,
+  resolveMigrateUrl,
   withSslMode,
 } from "./storage-url";
 
@@ -89,9 +90,16 @@ async function applyMigrations(
 
 async function ensurePostgresReady(url: string): Promise<void> {
   cache.dbReady ??= (async () => {
-    const pool = poolFor(url);
-    const client = await pool.connect();
+    // Session advisory locks must use a direct connection. A transaction
+    // pooler can keep the lock on a backend after the client is released.
+    const migrateUrl = resolveMigrateUrl() || url;
+    const client = new pg.Client({
+      connectionString: withSslMode(migrateUrl),
+      connectionTimeoutMillis: 10_000,
+    });
+    await client.connect();
     try {
+      await client.query("set lock_timeout = '15s'");
       await client.query("select pg_advisory_lock(7272741)");
       await applyMigrations(
         async (sqlText) => {
@@ -101,7 +109,7 @@ async function ensurePostgresReady(url: string): Promise<void> {
       );
     } finally {
       await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
-      client.release();
+      await client.end().catch(() => undefined);
     }
   })().catch((error: unknown) => {
     cache.dbReady = undefined;
