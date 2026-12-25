@@ -146,6 +146,11 @@ export function BoiteApp() {
           cache: "no-store",
         });
         const data = (await response.json()) as AppState & { error?: string };
+        if (response.status === 401) {
+          setUser(null);
+          setState(null);
+          return;
+        }
         if (!response.ok) throw new Error(data.error || "Actualisation impossible");
         const incoming = data.messages
           .filter((message) => !knownMessageIds.current.has(message.id))
@@ -845,10 +850,9 @@ export function BoiteApp() {
                         {selectedPlan.euro} ({formatXof(selectedPlan.amountXof)}).
                       </p>
                       {payMessage ? <p className="error-text">{payMessage}</p> : null}
-                      {!paymentsEnabled ? (
+                      {!paymentsEnabled && !payMessage ? (
                         <p className="meta">
-                          Le paiement sera actif dès que la clé FedaPay sera ajoutée. Le compte
-                          FedaPay est gratuit à ouvrir.
+                          Le paiement sera actif dès que la clé FedaPay sera ajoutée.
                         </p>
                       ) : null}
                     </>
