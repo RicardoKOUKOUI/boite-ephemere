@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { decryptJson, encryptJson, hashIp } from "./crypto";
 import { sql, withTransaction } from "./db";
-import { getEmailProvider } from "./email";
+import { createMailboxWithFallback, getEmailProvider, getEmailProviderById } from "./email";
 import type { ProviderCredentials } from "./email/types";
 import { extractOtp } from "./otp";
 import {
@@ -196,8 +196,7 @@ export async function createMailboxForSession(
     };
   }
 
-  const provider = getEmailProvider();
-  const created = await provider.createMailbox();
+  const { provider, mailbox: created } = await createMailboxWithFallback();
   const id = randomUUID();
   const encrypted = await encryptJson(created.credentials);
 
@@ -250,10 +249,10 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
     "select * from mailboxes where session_id = $1 order by created_at asc",
     [sessionId],
   );
-  const provider = getEmailProvider();
   let lockedCount = 0;
 
   for (const mailbox of mailboxes) {
+    const provider = getEmailProviderById(mailbox.provider);
     let credentials = await loadCredentials(mailbox);
     let listed;
     try {

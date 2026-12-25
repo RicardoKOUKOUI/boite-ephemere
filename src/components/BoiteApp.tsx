@@ -468,7 +468,11 @@ export function BoiteApp() {
         <a href="https://mail.tm" target="_blank" rel="noopener noreferrer">
           mail.tm
         </a>
-        . Le paiement Pro (carte ou Mobile Money) sera branché plus tard : vous pouvez
+        , avec{" "}
+        <a href="https://www.guerrillamail.com" target="_blank" rel="noopener noreferrer">
+          Guerrilla Mail
+        </a>{" "}
+        en secours si aucun domaine mail.tm n&apos;est disponible. Le paiement Pro (carte ou Mobile Money) sera branché plus tard : vous pouvez
         seulement réserver un accès anticipé, sans saisir de carte.
       </footer>
 

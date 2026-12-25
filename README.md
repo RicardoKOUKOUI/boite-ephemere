@@ -13,7 +13,7 @@ L'offre Pro (adresses et messages illimités, conservation prolongée, domaines 
 ## Architecture
 
 - Next.js App Router, compatible Vercel (fonctions serverless Node.js)
-- Fournisseur d'e-mail interchangeable (`src/lib/email`) : [mail.tm](https://mail.tm) aujourd'hui, SMTP / domaine personnalisé plus tard
+- Fournisseur d'e-mail interchangeable (`src/lib/email`) : [mail.tm](https://mail.tm) aujourd'hui, [Guerrilla Mail](https://www.guerrillamail.com) en secours, SMTP / domaine personnalisé plus tard
 - Stockage via une couche unique (`src/lib/db.ts`) :
   - en local : PGlite dans `.pglite/`
   - en production (Vercel, Grok Build, autre hébergeur serverless) : Postgres
@@ -42,7 +42,7 @@ Aucune base externe n'est requise en local. L'application crée `.pglite/` autom
 
 Sans `DATABASE_URL` (ou équivalent Postgres), l'application refuse de démarrer en production serverless afin de ne pas contourner les quotas.
 
-`mail.tm` ne demande pas de clé API. Aucun secret n'est nécessaire pour la réception actuelle.
+`mail.tm` et Guerrilla Mail ne demandent pas de clé API. Aucun secret n'est nécessaire pour la réception actuelle.
 
 ## Tests
 
