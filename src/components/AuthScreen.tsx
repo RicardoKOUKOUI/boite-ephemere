@@ -75,20 +75,21 @@ export function AuthScreen({
           Vous pouvez continuer avec Google ou avec votre e-mail.
         </p>
 
-        <a
+        <button
+          type="button"
           className={`btn btn-google ${googleEnabled ? "" : "disabled"}`}
-          href={googleEnabled ? "/api/auth/google" : undefined}
-          onClick={(event) => {
+          onClick={() => {
             if (!googleEnabled) {
-              event.preventDefault();
               setError(
                 "La connexion Google n'est pas encore configurée. Utilisez votre e-mail pour le moment.",
               );
+              return;
             }
+            window.location.href = "/api/auth/google";
           }}
         >
           Continuer avec Google
-        </a>
+        </button>
 
         <div className="auth-divider">ou avec votre e-mail</div>
 
