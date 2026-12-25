@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { realisticLocalPart } from "./identity";
 import type {
   EmailProvider,
   ProviderCredentials,
@@ -68,10 +69,6 @@ async function mailtmFetch<T>(
   return (await response.json()) as T;
 }
 
-function randomLocalPart(): string {
-  return `ephemere${randomBytes(5).toString("hex")}`;
-}
-
 function randomPassword(): string {
   return randomBytes(18).toString("base64url");
 }
@@ -122,7 +119,7 @@ export const mailTmProvider: EmailProvider = {
     const domain = await pickDomain();
     let lastError: unknown;
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      const address = `${randomLocalPart()}@${domain}`;
+      const address = `${realisticLocalPart()}@${domain}`;
       const password = randomPassword();
       try {
         const account = await mailtmFetch<MailTmAccount>("/accounts", {

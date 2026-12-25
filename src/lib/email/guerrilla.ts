@@ -1,3 +1,4 @@
+import { realisticLocalPart } from "./identity";
 import type {
   EmailProvider,
   ProviderCredentials,
@@ -71,13 +72,38 @@ export const guerrillaProvider: EmailProvider = {
     if (!data.email_addr || !data.sid_token) {
       throw new Error("Création Guerrilla Mail impossible");
     }
+
+    let address = data.email_addr;
+    let token = data.sid_token;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const renamed = await guerrillaFetch<{
+          email_addr?: string;
+          sid_token?: string;
+          alias_error?: string;
+        }>({
+          f: "set_email_user",
+          email_user: realisticLocalPart(),
+          lang: "fr",
+          sid_token: token,
+        });
+        if (renamed.email_addr && !renamed.alias_error) {
+          address = renamed.email_addr;
+          token = renamed.sid_token || token;
+          break;
+        }
+      } catch {
+        // Keep the generated address if the realistic rename is refused.
+      }
+    }
+
     return {
-      address: data.email_addr,
-      providerAccountId: data.sid_token,
+      address,
+      providerAccountId: token,
       credentials: {
-        address: data.email_addr,
-        password: data.sid_token,
-        token: data.sid_token,
+        address,
+        password: token,
+        token,
       },
     };
   },

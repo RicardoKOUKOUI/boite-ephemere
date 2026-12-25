@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "../db";
+import { realisticLocalPart } from "./identity";
 import type {
   EmailProvider,
   ProviderCredentials,
@@ -30,7 +31,7 @@ export const fakeProvider: EmailProvider = {
   id: "fake",
 
   async createMailbox(): Promise<ProviderMailbox> {
-    const address = `demo${randomBytes(4).toString("hex")}@boite-ephemere.test`;
+    const address = `${realisticLocalPart()}@boite-ephemere.test`;
     return {
       address,
       providerAccountId: randomUUID(),

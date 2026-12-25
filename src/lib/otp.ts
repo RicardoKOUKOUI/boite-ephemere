@@ -23,7 +23,7 @@ export function extractOtp(...parts: Array<string | null | undefined>): string |
   if (!text.trim()) return null;
 
   const labeled = text.match(LABELED);
-  if (labeled?.[1]) return normalize(labeled[1]);
+  if (labeled?.[1] && /\d/.test(labeled[1])) return normalize(labeled[1]);
 
   const grouped = text.match(GROUPED);
   if (grouped?.[1]) return normalize(grouped[1]);
