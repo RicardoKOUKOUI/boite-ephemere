@@ -62,6 +62,7 @@ function RevealTitle({ text }: { text: string }) {
             transition={{ ...springs.scene, delay: 0.06 + index * 0.045 }}
           >
             {word}
+            {index < text.split(" ").length - 1 ? " " : ""}
           </motion.span>
         </span>
       ))}
@@ -359,7 +360,11 @@ export function BoiteApp() {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                   >
-                    <RevealChars value={activeMailbox.address} className="address-value" />
+                    <span className="address-value" aria-label={activeMailbox.address}>
+                      <RevealChars value={activeMailbox.address.split("@")[0] ?? activeMailbox.address} />
+                      <wbr />
+                      @{activeMailbox.address.split("@")[1] ?? ""}
+                    </span>
                   </motion.div>
                 </AnimatePresence>
                 <div className="address-actions">

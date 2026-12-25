@@ -253,7 +253,7 @@ select {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 15px;
   line-height: 1.45;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .address-actions {
@@ -540,6 +540,10 @@ select {
   padding-bottom: 18px;
 }
 
+.modal .price-card {
+  box-shadow: none;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -597,6 +601,12 @@ select {
   margin: 8px 0 0;
 }
 
+@media (max-width: 520px) {
+  .address-value {
+    font-size: 13px;
+  }
+}
+
 @media (min-width: 960px) {
   .app-shell {
     width: min(1240px, calc(100% - 48px));
@@ -605,7 +615,11 @@ select {
 
   .stage {
     grid-template-columns: minmax(320px, 0.92fr) 1.18fr;
-    align-items: start;
+    align-items: stretch;
+  }
+
+  .atelier-inbox {
+    min-height: 100%;
   }
 
   .studio {
