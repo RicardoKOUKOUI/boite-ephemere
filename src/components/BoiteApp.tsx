@@ -9,6 +9,8 @@ import {
   studioEnter,
   toastMotion,
 } from "@/lib/design/motion";
+import { formatXof, PRO_PLANS } from "@/lib/plans";
+import { AuthScreen } from "./AuthScreen";
 
 type Mailbox = { id: string; address: string; createdAt: string };
 type MessageListItem = {
@@ -23,7 +25,14 @@ type MessageListItem = {
   seen: boolean;
 };
 type MessageDetail = MessageListItem & { textBody: string; htmlBody: string };
+type AuthUser = {
+  id: string;
+  email: string;
+  name: string | null;
+  plan: "free" | "pro";
+};
 type AppState = {
+  plan: "free" | "pro";
   quotas: {
     mailboxesUsed: number;
     mailboxesLimit: number;
@@ -97,6 +106,10 @@ function RevealChars({
 }
 
 export function BoiteApp() {
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [paymentsEnabled, setPaymentsEnabled] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [state, setState] = useState<AppState | null>(null);
   const [selectedMailboxId, setSelectedMailboxId] = useState<string | null>(null);
   const [selectedMessage, setSelectedMessage] = useState<MessageDetail | null>(null);
@@ -109,10 +122,9 @@ export function BoiteApp() {
   const [upgradeReason, setUpgradeReason] = useState<"adresses" | "messages" | "pro">(
     "pro",
   );
-  const [plan, setPlan] = useState("pro-mensuel");
-  const [email, setEmail] = useState("");
-  const [reserving, setReserving] = useState(false);
-  const [reserveMessage, setReserveMessage] = useState<string | null>(null);
+  const [plan, setPlan] = useState<"pro-mensuel" | "pro-annuel">("pro-mensuel");
+  const [paying, setPaying] = useState(false);
+  const [payMessage, setPayMessage] = useState<string | null>(null);
   const [freshIds, setFreshIds] = useState<string[]>([]);
   const previousMessagesUsed = useRef<number | null>(null);
   const knownMessageIds = useRef<Set<string>>(new Set());
@@ -170,8 +182,45 @@ export function BoiteApp() {
   );
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connexion = params.get("connexion");
+    const paiement = params.get("paiement");
+    if (connexion === "google-indisponible") {
+      setAuthNotice(
+        "La connexion Google n'est pas encore configurée. Utilisez votre e-mail pour le moment.",
+      );
+    } else if (connexion === "google-refuse") {
+      setAuthNotice("La connexion Google a été refusée. Réessayez ou utilisez votre e-mail.");
+    }
+    if (paiement === "ok") showToast("Paiement reçu. Votre offre Pro est active.");
+    if (paiement === "attente") showToast("Paiement en cours de confirmation.");
+    if (paiement === "erreur") setError("Le paiement n'a pas pu être confirmé.");
+    if (connexion || paiement) {
+      window.history.replaceState({}, "", "/");
+    }
+
+    void fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (response) => {
+        const data = (await response.json()) as {
+          user?: AuthUser | null;
+          google?: boolean;
+          payments?: boolean;
+        };
+        setGoogleEnabled(Boolean(data.google));
+        setPaymentsEnabled(Boolean(data.payments));
+        setUser(data.user ?? null);
+        if (!data.user) setLoading(false);
+      })
+      .catch(() => {
+        setUser(null);
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
     void refresh(null, true);
-  }, [refresh]);
+  }, [refresh, user]);
 
   useEffect(() => {
     if (!state?.mailboxes.length) return;
@@ -244,38 +293,67 @@ export function BoiteApp() {
     );
   };
 
-  const reserve = async () => {
-    setReserving(true);
-    setReserveMessage(null);
+  const pay = async () => {
+    setPaying(true);
+    setPayMessage(null);
     try {
-      const response = await fetch("/api/early-access", {
+      const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, plan }),
+        body: JSON.stringify({ plan }),
       });
-      const data = (await response.json()) as {
-        error?: string;
-        message?: string;
-        state?: AppState;
-      };
-      if (!response.ok) throw new Error(data.error || "Réservation impossible");
-      setReserveMessage(data.message ?? "Réservation enregistrée.");
-      if (data.state) setState(data.state);
+      const data = (await response.json()) as { error?: string; url?: string };
+      if (!response.ok || !data.url) throw new Error(data.error || "Paiement impossible");
+      window.location.href = data.url;
     } catch (err) {
-      setReserveMessage(err instanceof Error ? err.message : "Réservation impossible");
-    } finally {
-      setReserving(false);
+      setPayMessage(err instanceof Error ? err.message : "Paiement impossible");
+      setPaying(false);
     }
   };
 
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    setState(null);
+    setSelectedMailboxId(null);
+    setSelectedMessage(null);
+  };
+
   const quotas = state?.quotas;
-  const mailboxQuotaWarn = (quotas?.mailboxesUsed ?? 0) >= 3;
+  const isPro = state?.plan === "pro" || user?.plan === "pro";
+  const mailboxQuotaWarn = !isPro && (quotas?.mailboxesUsed ?? 0) >= 3;
   const messagesRemaining = Math.max(
     0,
     (quotas?.messagesLimit ?? 10) - (quotas?.messagesUsed ?? 0),
   );
-  const messageQuotaWarn = messagesRemaining <= 2;
+  const messageQuotaWarn = !isPro && messagesRemaining <= 2;
   const messageLimit = quotas?.messagesLimit ?? 10;
+  const selectedPlan = PRO_PLANS[plan];
+
+  if (user === undefined) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="app-shell">
+          <div className="empty">Préparation de votre espace…</div>
+        </div>
+      </MotionConfig>
+    );
+  }
+
+  if (!user) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AuthScreen
+          googleEnabled={googleEnabled}
+          notice={authNotice}
+          onAuthenticated={(next) => {
+            setUser(next);
+            setLoading(true);
+          }}
+        />
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -302,15 +380,26 @@ export function BoiteApp() {
               adresses
             </span>
             <motion.span
-              key={messagesRemaining}
+              key={isPro ? "pro" : messagesRemaining}
               className={`chip chip-live ${messageQuotaWarn ? "warn" : ""}`}
               initial={{ scale: 0.92, opacity: 0.4 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={springs.snappy}
             >
-              <strong>{messagesRemaining}</strong> message{messagesRemaining > 1 ? "s" : ""} restant
-              {messagesRemaining > 1 ? "s" : ""}
+              {isPro ? (
+                <>
+                  <strong>Pro</strong> actif
+                </>
+              ) : (
+                <>
+                  <strong>{messagesRemaining}</strong> message{messagesRemaining > 1 ? "s" : ""} restant
+                  {messagesRemaining > 1 ? "s" : ""}
+                </>
+              )}
             </motion.span>
+            <button className="btn btn-ghost" onClick={() => void logout()}>
+              Déconnexion
+            </button>
           </div>
         </header>
 
@@ -396,44 +485,48 @@ export function BoiteApp() {
               className={`quota-board ${messageQuotaWarn ? "warn" : ""}`}
               aria-live="polite"
             >
-              <p className="eyebrow">Quota gratuit</p>
+              <p className="eyebrow">{isPro ? "Offre Pro" : "Quota gratuit"}</p>
               <div className="quota-board-main">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.strong
-                    key={messagesRemaining}
+                    key={isPro ? "pro" : messagesRemaining}
                     className="quota-number display"
                     initial={{ y: 18, opacity: 0, scale: 0.86 }}
                     animate={{ y: 0, opacity: 1, scale: 1 }}
                     exit={{ y: -16, opacity: 0, scale: 0.9 }}
                     transition={springs.soft}
                   >
-                    {messagesRemaining}
+                    {isPro ? "∞" : messagesRemaining}
                   </motion.strong>
                 </AnimatePresence>
                 <div>
                   <strong>
-                    message{messagesRemaining > 1 ? "s" : ""} restant
-                    {messagesRemaining > 1 ? "s" : ""}
+                    {isPro
+                      ? "messages illimités"
+                      : `message${messagesRemaining > 1 ? "s" : ""} restant${messagesRemaining > 1 ? "s" : ""}`}
                   </strong>
                   <p className="meta">
-                    Chaque e-mail reçu retire 1 message, tout de suite. Il en reste{" "}
-                    {messagesRemaining} sur {messageLimit}.
+                    {isPro
+                      ? "Votre offre Pro est active. Les messages reçus ne réduisent plus le quota gratuit."
+                      : `Chaque e-mail reçu retire 1 message, tout de suite. Il en reste ${messagesRemaining} sur ${messageLimit}.`}
                   </p>
                 </div>
               </div>
-              <div className="quota-pips" aria-hidden="true">
-                {Array.from({ length: messageLimit }, (_, index) => {
-                  const filled = index < messagesRemaining;
-                  return (
-                    <motion.span
-                      key={index}
-                      className={`quota-pip ${filled ? "on" : "off"}`}
-                      animate={{ scale: filled ? 1 : 0.82, opacity: filled ? 1 : 0.28 }}
-                      transition={springs.snappy}
-                    />
-                  );
-                })}
-              </div>
+              {isPro ? null : (
+                <div className="quota-pips" aria-hidden="true">
+                  {Array.from({ length: messageLimit }, (_, index) => {
+                    const filled = index < messagesRemaining;
+                    return (
+                      <motion.span
+                        key={index}
+                        className={`quota-pip ${filled ? "on" : "off"}`}
+                        animate={{ scale: filled ? 1 : 0.82, opacity: filled ? 1 : 0.28 }}
+                        transition={springs.snappy}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {state?.mailboxes.length ? (
@@ -643,7 +736,7 @@ export function BoiteApp() {
           </article>
           <article className="price-card featured">
             <h3 className="display">Pro</h3>
-            <p className="meta">4,90 € / mois — paiement bientôt disponible.</p>
+            <p className="meta">4,90 € / mois · 3 200 FCFA — Mobile Money ou carte.</p>
             <ul>
               <li>Adresses illimitées</li>
               <li>Messages illimités</li>
@@ -658,16 +751,17 @@ export function BoiteApp() {
                   setUpgradeOpen(true);
                 }}
               >
-                Réserver l&apos;accès Pro
+                Passer à Pro
               </button>
             </div>
           </article>
         </section>
 
         <footer className="footer">
-          Les quotas gratuits sont appliqués côté serveur et restent liés à ce navigateur.
-          N&apos;utilisez pas une adresse temporaire pour un compte sensible ou durable. La
-          réception actuelle s&apos;appuie sur l&apos;API publique{" "}
+          Connecté en tant que {user.email}. Les quotas gratuits sont appliqués côté serveur
+          et restent liés à votre compte. N&apos;utilisez pas une adresse temporaire pour un
+          compte sensible ou durable. La réception actuelle s&apos;appuie sur l&apos;API
+          publique{" "}
           <a href="https://mail.tm" target="_blank" rel="noopener noreferrer">
             mail.tm
           </a>
@@ -675,8 +769,8 @@ export function BoiteApp() {
           <a href="https://www.guerrillamail.com" target="_blank" rel="noopener noreferrer">
             Guerrilla Mail
           </a>{" "}
-          en secours si aucun domaine mail.tm n&apos;est disponible. Le paiement Pro (carte ou Mobile Money) sera branché plus tard : vous pouvez
-          seulement réserver un accès anticipé, sans saisir de carte.
+          en secours si aucun domaine mail.tm n&apos;est disponible. Le paiement Pro passe
+          par FedaPay : Mobile Money MTN, Moov, Celtiis, ou carte.
         </footer>
 
         <AnimatePresence>
@@ -726,44 +820,53 @@ export function BoiteApp() {
                       </ul>
                     </article>
                   </div>
-                  {reserveMessage ? (
-                    <p>{reserveMessage}</p>
-                  ) : state?.earlyAccessReserved ? (
-                    <p>Votre accès anticipé est déjà réservé. Nous vous écrirons à l&apos;ouverture des paiements.</p>
+                  {isPro ? (
+                    <p>Votre offre Pro est déjà active.</p>
                   ) : (
                     <>
                       <label className="field">
                         Formule
-                        <select value={plan} onChange={(event) => setPlan(event.target.value)}>
-                          <option value="pro-mensuel">Pro mensuel — 4,90 € / mois</option>
-                          <option value="pro-annuel">Pro annuel — 39 € / an</option>
+                        <select
+                          value={plan}
+                          onChange={(event) =>
+                            setPlan(event.target.value as "pro-mensuel" | "pro-annuel")
+                          }
+                        >
+                          <option value="pro-mensuel">
+                            Pro mensuel — 4,90 € / mois · {formatXof(PRO_PLANS["pro-mensuel"].amountXof)}
+                          </option>
+                          <option value="pro-annuel">
+                            Pro annuel — 39 € / an · {formatXof(PRO_PLANS["pro-annuel"].amountXof)}
+                          </option>
                         </select>
                       </label>
-                      <label className="field">
-                        Votre e-mail pour être prévenu
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(event) => setEmail(event.target.value)}
-                          placeholder="vous@exemple.fr"
-                        />
-                      </label>
+                      <p className="meta">
+                        Paiement simple par Mobile Money ou carte, via FedaPay. Montant :{" "}
+                        {selectedPlan.euro} ({formatXof(selectedPlan.amountXof)}).
+                      </p>
+                      {payMessage ? <p className="error-text">{payMessage}</p> : null}
+                      {!paymentsEnabled ? (
+                        <p className="meta">
+                          Le paiement sera actif dès que la clé FedaPay sera ajoutée. Le compte
+                          FedaPay est gratuit à ouvrir.
+                        </p>
+                      ) : null}
                     </>
                   )}
                 </div>
                 <div className="modal-actions">
-                  {!reserveMessage && !state?.earlyAccessReserved ? (
+                  {!isPro ? (
                     <p className="meta modal-note">
-                      Aucun numéro de carte n&apos;est demandé. Cette étape enregistre seulement
-                      votre réservation.
+                      Vous serez redirigé vers la page de paiement sécurisée. Aucun montant
+                      n&apos;est débité avant votre confirmation.
                     </p>
                   ) : null}
                   <button className="btn btn-ghost" onClick={() => setUpgradeOpen(false)}>
                     Fermer
                   </button>
-                  {!reserveMessage && !state?.earlyAccessReserved ? (
-                    <button className="btn btn-pro" onClick={() => void reserve()} disabled={reserving}>
-                      {reserving ? "Enregistrement…" : "Réserver mon accès Pro"}
+                  {!isPro ? (
+                    <button className="btn btn-pro" onClick={() => void pay()} disabled={paying}>
+                      {paying ? "Redirection…" : "Payer Pro"}
                     </button>
                   ) : null}
                 </div>

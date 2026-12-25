@@ -1,6 +1,6 @@
 import { getAppState, reserveEarlyAccess } from "@/lib/inbox";
 import { frenchError, json, rateLimit, storageFailure } from "@/lib/http";
-import { ensureSession } from "@/lib/session";
+import { requireUserSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ const PLANS = new Set(["pro-mensuel", "pro-annuel"]);
 
 export async function POST(request: Request) {
   try {
-    const session = await ensureSession(request);
+    const session = await requireUserSession();
     if (!(await rateLimit(`early:${session.id}`, 6, 60_000))) {
       return frenchError("Trop de tentatives. Patientez un instant.", 429);
     }

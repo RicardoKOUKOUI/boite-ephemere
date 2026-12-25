@@ -10,6 +10,7 @@ test("bloque la 4e adresse gratuite", () => {
   assert.equal(canCreateMailbox(0), true);
   assert.equal(canCreateMailbox(2), true);
   assert.equal(canCreateMailbox(3), false);
+  assert.equal(canCreateMailbox(3, true), true);
 });
 
 test("partage 10 messages entre les adresses", () => {

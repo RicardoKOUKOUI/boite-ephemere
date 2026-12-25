@@ -682,6 +682,60 @@ select {
   }
 }
 
+.auth-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 0 48px;
+}
+
+.auth-card {
+  width: min(520px, 100%);
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 28px 24px;
+}
+
+.auth-card .studio-title {
+  font-size: clamp(30px, 6vw, 42px);
+}
+
+.btn-google {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.btn-google.disabled {
+  opacity: 0.7;
+}
+
+.auth-divider {
+  margin: 16px 0 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pulse {
     animation: none;
