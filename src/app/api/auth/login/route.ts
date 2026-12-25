@@ -7,13 +7,15 @@ import {
 } from "@/lib/auth";
 import { hashIp } from "@/lib/crypto";
 import { frenchError, json, rateLimit, storageFailure } from "@/lib/http";
-import { clientIp, createUserSession } from "@/lib/session";
+import { ensureSeedAccounts } from "@/lib/seed-accounts";
+import { AccountDisabledError, clientIp, createUserSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    await ensureSeedAccounts();
     const ipHash = await hashIp(clientIp(request) ?? "unknown");
     if (!(await rateLimit(`login:${ipHash}`, 20, 15 * 60 * 1000))) {
       return frenchError("Trop de tentatives. Patientez un instant.", 429);
@@ -36,10 +38,14 @@ export async function POST(request: Request) {
     if (!user?.password_hash || !(await verifyPassword(password, user.password_hash))) {
       return frenchError("E-mail ou mot de passe incorrect.", 401);
     }
+    if (user.disabled) return frenchError("Ce compte est désactivé.", 403);
 
     await createUserSession(user.id, request);
     return json({ user: publicUser(user) });
   } catch (error) {
+    if (error instanceof AccountDisabledError) {
+      return frenchError("Ce compte est désactivé.", 403);
+    }
     return storageFailure(error);
   }
 }

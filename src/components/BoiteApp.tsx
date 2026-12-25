@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   inboxEnter,
@@ -30,9 +31,11 @@ type AuthUser = {
   email: string;
   name: string | null;
   plan: "free" | "pro";
+  role: "user" | "admin" | "beta";
 };
 type AppState = {
   plan: "free" | "pro";
+  access: "free" | "beta" | "pro" | "admin";
   quotas: {
     mailboxesUsed: number;
     mailboxesLimit: number;
@@ -196,6 +199,8 @@ export function BoiteApp() {
       );
     } else if (connexion === "google-refuse") {
       setAuthNotice("La connexion Google a été refusée. Réessayez ou utilisez votre e-mail.");
+    } else if (connexion === "compte-desactive") {
+      setAuthNotice("Ce compte est désactivé.");
     }
     if (paiement === "ok") showToast("Paiement reçu. Votre offre Pro est active.");
     if (paiement === "attente") showToast("Paiement en cours de confirmation.");
@@ -325,8 +330,11 @@ export function BoiteApp() {
   };
 
   const quotas = state?.quotas;
-  const isPro = state?.plan === "pro" || user?.plan === "pro";
-  const mailboxQuotaWarn = !isPro && (quotas?.mailboxesUsed ?? 0) >= 3;
+  const isAdmin = user?.role === "admin";
+  const isBeta = user?.role === "beta" || state?.access === "beta";
+  const isPro = !isBeta && (state?.plan === "pro" || user?.plan === "pro");
+  const mailboxLimit = quotas?.mailboxesLimit ?? (isBeta ? 8 : 3);
+  const mailboxQuotaWarn = !isPro && (quotas?.mailboxesUsed ?? 0) >= mailboxLimit;
   const messagesRemaining = Math.max(
     0,
     (quotas?.messagesLimit ?? 10) - (quotas?.messagesUsed ?? 0),
@@ -402,6 +410,11 @@ export function BoiteApp() {
                 </>
               )}
             </motion.span>
+            {isAdmin ? (
+              <Link className="btn btn-ghost" href="/admin">
+                Administration
+              </Link>
+            ) : null}
             <button className="btn btn-ghost" onClick={() => void logout()}>
               Déconnexion
             </button>
@@ -416,12 +429,26 @@ export function BoiteApp() {
             animate="show"
             transition={springs.scene}
           >
-            <p className="eyebrow">Boîte de réception instantanée</p>
-            <RevealTitle text="Une adresse crédible. Une vraie boîte, tout de suite." />
+            {isBeta ? (
+              <div className="beta-banner">
+                Mode bêta. Espace simple pour générer une adresse, regarder arriver les
+                messages et copier les codes.
+              </div>
+            ) : null}
+            <p className="eyebrow">
+              {isBeta ? "Espace de test" : "Boîte de réception instantanée"}
+            </p>
+            <RevealTitle
+              text={
+                isBeta
+                  ? "Générez une adresse. Regardez la boîte se remplir."
+                  : "Une adresse crédible. Une vraie boîte, tout de suite."
+              }
+            />
             <p className="studio-lead">
-              Générez un e-mail temporaire au format réaliste, recevez les messages en direct
-              et copiez les codes OTP en un clic. Chaque message reçu diminue immédiatement
-              votre quota gratuit.
+              {isBeta
+                ? "Ce compte sert aux essais. Créez une adresse, utilisez-la sur un site, puis lisez le message ici. Le quota bêta est un peu plus large pour tester sans bloquer trop tôt."
+                : "Générez un e-mail temporaire au format réaliste, recevez les messages en direct et copiez les codes OTP en un clic. Chaque message reçu diminue immédiatement votre quota gratuit."}
             </p>
             <div className="hero-actions">
               <motion.button
@@ -433,17 +460,19 @@ export function BoiteApp() {
               >
                 {creating ? "Création en cours…" : "Générer une adresse"}
               </motion.button>
-              <motion.button
-                className="btn btn-ghost"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => {
-                  setUpgradeReason("pro");
-                  setUpgradeOpen(true);
-                }}
-              >
-                Découvrir Pro
-              </motion.button>
+              {isBeta ? null : (
+                <motion.button
+                  className="btn btn-ghost"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => {
+                    setUpgradeReason("pro");
+                    setUpgradeOpen(true);
+                  }}
+                >
+                  Découvrir Pro
+                </motion.button>
+              )}
             </div>
             {error ? <p className="error-text">{error}</p> : null}
 
@@ -490,7 +519,7 @@ export function BoiteApp() {
               className={`quota-board ${messageQuotaWarn ? "warn" : ""}`}
               aria-live="polite"
             >
-              <p className="eyebrow">{isPro ? "Offre Pro" : "Quota gratuit"}</p>
+              <p className="eyebrow">{isPro ? "Offre Pro" : isBeta ? "Quota bêta" : "Quota gratuit"}</p>
               <div className="quota-board-main">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.strong
@@ -513,7 +542,9 @@ export function BoiteApp() {
                   <p className="meta">
                     {isPro
                       ? "Votre offre Pro est active. Les messages reçus ne réduisent plus le quota gratuit."
-                      : `Chaque e-mail reçu retire 1 message, tout de suite. Il en reste ${messagesRemaining} sur ${messageLimit}.`}
+                      : isBeta
+                        ? `Mode bêta : chaque e-mail reçu retire 1 message. Il en reste ${messagesRemaining} sur ${messageLimit}.`
+                        : `Chaque e-mail reçu retire 1 message, tout de suite. Il en reste ${messagesRemaining} sur ${messageLimit}.`}
                   </p>
                 </div>
               </div>
@@ -572,32 +603,40 @@ export function BoiteApp() {
               <>
                 {state?.mailboxLimitReached ? (
                   <div className="notice">
-                    Limite gratuite atteinte : 3 adresses temporaires. Vous pouvez encore
-                    recevoir des messages sur celles-ci jusqu&apos;à 10 messages au total.{" "}
-                    <button
-                      className="btn btn-pro"
-                      onClick={() => {
-                        setUpgradeReason("adresses");
-                        setUpgradeOpen(true);
-                      }}
-                    >
-                      Passer à Pro
-                    </button>
+                    {isBeta
+                      ? `Limite bêta atteinte : ${mailboxLimit} adresses temporaires.`
+                      : "Limite gratuite atteinte : 3 adresses temporaires. Vous pouvez encore recevoir des messages sur celles-ci jusqu'à 10 messages au total."}{" "}
+                    {isBeta ? null : (
+                      <button
+                        className="btn btn-pro"
+                        onClick={() => {
+                          setUpgradeReason("adresses");
+                          setUpgradeOpen(true);
+                        }}
+                      >
+                        Passer à Pro
+                      </button>
+                    )}
                   </div>
                 ) : null}
 
                 {state?.messageLimitReached || (state?.lockedCount ?? 0) > 0 ? (
                   <div className="paywall">
-                    <strong>Quota gratuit de messages atteint.</strong>
+                    <strong>
+                      {isBeta ? "Quota bêta de messages atteint." : "Quota gratuit de messages atteint."}
+                    </strong>
                     <p>
                       Il vous reste {Math.max(0, (state?.quotas.messagesLimit ?? 10) - (state?.quotas.messagesUsed ?? 10))} message
                       {(state?.quotas.messagesLimit ?? 10) - (state?.quotas.messagesUsed ?? 10) > 1 ? "s" : ""}.
-                      Les 10 messages gratuits sont partagés entre vos adresses.
+                      Les {state?.quotas.messagesLimit ?? 10} messages sont partagés entre vos adresses.
                       {(state?.lockedCount ?? 0) > 0
                         ? ` ${state?.lockedCount} nouveau${(state?.lockedCount ?? 0) > 1 ? "x" : ""} message${(state?.lockedCount ?? 0) > 1 ? "s" : ""} attend${(state?.lockedCount ?? 0) > 1 ? "ent" : ""} d&apos;être débloqué${(state?.lockedCount ?? 0) > 1 ? "s" : ""}.`
-                        : " Les prochains messages restent verrouillés sur l'offre gratuite."}{" "}
-                      Passez à Pro pour des messages illimités.
+                        : " Les prochains messages restent verrouillés."}{" "}
+                      {isBeta
+                        ? "Demandez à l'administrateur de réinitialiser ce compte de test."
+                        : "Passez à Pro pour des messages illimités."}
                     </p>
+                    {isBeta ? null : (
                     <button
                       className="btn btn-pro"
                       onClick={() => {
@@ -607,6 +646,7 @@ export function BoiteApp() {
                     >
                       Débloquer avec Pro
                     </button>
+                    )}
                   </div>
                 ) : null}
 

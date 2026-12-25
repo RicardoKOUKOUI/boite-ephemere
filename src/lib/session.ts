@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
-import { findUserById, isProActive, publicUser, type PublicUser } from "./auth";
+import { accessFor, sessionPlanFor } from "./access";
+import { findUserById, publicUser, type PublicUser } from "./auth";
 import { hashIp, signSessionId, verifySessionCookie } from "./crypto";
 import { sql } from "./db";
 import { rateLimit } from "./http";
@@ -29,6 +30,20 @@ export class AuthRequiredError extends Error {
   constructor() {
     super("AUTH_REQUIRED");
     this.name = "AuthRequiredError";
+  }
+}
+
+export class AccountDisabledError extends Error {
+  constructor() {
+    super("ACCOUNT_DISABLED");
+    this.name = "AccountDisabledError";
+  }
+}
+
+export class AdminRequiredError extends Error {
+  constructor() {
+    super("ADMIN_REQUIRED");
+    this.name = "AdminRequiredError";
   }
 }
 
@@ -70,13 +85,15 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
   const session = await getSession();
   if (!session?.user_id) return null;
   const user = await findUserById(session.user_id);
-  return user ? publicUser(user) : null;
+  if (!user || user.disabled) return null;
+  return publicUser(user);
 }
 
 export async function createUserSession(userId: string, request: Request): Promise<SessionRow> {
   const user = await findUserById(userId);
   if (!user) throw new Error("Compte introuvable");
-  const plan = isProActive(user) ? "pro" : "free";
+  if (user.disabled) throw new AccountDisabledError();
+  const plan = sessionPlanFor(accessFor(user));
 
   const existing = await sql<SessionRow>(
     "select id, plan, last_sync_at, user_id from sessions where user_id = $1 order by created_at desc limit 1",
@@ -118,11 +135,19 @@ export async function requireUserSession(): Promise<SessionRow & { user_id: stri
   if (!session?.user_id) throw new AuthRequiredError();
   const user = await findUserById(session.user_id);
   if (!user) throw new AuthRequiredError();
-  const plan = isProActive(user) ? "pro" : "free";
+  if (user.disabled) throw new AccountDisabledError();
+  const plan = sessionPlanFor(accessFor(user));
   if (session.plan !== plan) {
     await sql("update sessions set plan = $1 where id = $2", [plan, session.id]);
   }
   return { ...session, user_id: session.user_id, plan };
+}
+
+export async function requireAdminSession(): Promise<SessionRow & { user_id: string }> {
+  const session = await requireUserSession();
+  const user = await findUserById(session.user_id);
+  if (!user || user.role !== "admin" || user.disabled) throw new AdminRequiredError();
+  return session;
 }
 
 export function clientIp(request: Request): string | null {

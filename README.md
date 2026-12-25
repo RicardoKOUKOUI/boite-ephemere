@@ -12,6 +12,8 @@ L'offre gratuite s'ouvre après connexion. Les visiteurs peuvent créer un compt
 
 L'offre Pro (adresses et messages illimités, conservation prolongée, domaines personnalisés) se paie via FedaPay : Mobile Money MTN, Moov, Celtiis, ou carte.
 
+Un compte administrateur ouvre `/admin` pour voir les comptes, passer un utilisateur en Pro, activer le mode bêta, désactiver un compte ou réinitialiser une boîte. Le compte bêta ouvre un espace simple pour générer une adresse et regarder arriver les messages, avec 8 adresses et 40 messages.
+
 ## Architecture
 
 - Next.js App Router, compatible Vercel (fonctions serverless Node.js)
@@ -50,6 +52,7 @@ Pour la connexion Google et le paiement, ajoutez aussi sur Vercel :
 - `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, avec l'URL de retour `https://boite-ephemere.vercel.app/api/auth/google/callback`
 - `FEDAPAY_SECRET_KEY`, et `FEDAPAY_ENV=live` une fois le compte FedaPay passé en production
 - `APP_URL=https://boite-ephemere.vercel.app`
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `BETA_EMAIL` et `BETA_PASSWORD` pour créer les comptes administrateur et bêta au premier accès
 
 Le compte FedaPay s'ouvre gratuitement. Les frais sont prélevés sur chaque paiement, sans abonnement obligatoire pour démarrer.
 

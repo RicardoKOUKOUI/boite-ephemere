@@ -9,6 +9,7 @@ type AuthUser = {
   email: string;
   name: string | null;
   plan: "free" | "pro";
+  role: "user" | "admin" | "beta";
 };
 
 export function AuthScreen({
