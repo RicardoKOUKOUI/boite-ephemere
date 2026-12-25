@@ -229,6 +229,7 @@ export function AdminApp() {
                   <option value="beta">Bêta</option>
                   <option value="admin">Admin</option>
                 </select>
+                {item.role === "admin" ? null : (
                 <button
                   className="btn btn-secondary"
                   disabled={busyId === item.id}
@@ -238,6 +239,7 @@ export function AdminApp() {
                 >
                   {item.plan === "pro" ? "Retirer Pro" : "Passer Pro"}
                 </button>
+                )}
                 <button
                   className="btn btn-ghost"
                   disabled={busyId === item.id}

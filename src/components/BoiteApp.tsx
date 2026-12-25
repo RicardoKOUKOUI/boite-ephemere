@@ -460,7 +460,7 @@ export function BoiteApp() {
               >
                 {creating ? "Création en cours…" : "Générer une adresse"}
               </motion.button>
-              {isBeta ? null : (
+              {isBeta || isPro ? null : (
                 <motion.button
                   className="btn btn-ghost"
                   whileHover={{ y: -2 }}
@@ -768,6 +768,7 @@ export function BoiteApp() {
           </motion.section>
         </div>
 
+        {isBeta ? null : (
         <section className="pricing" id="tarifs">
           <article className="price-card">
             <h3 className="display">Gratuit</h3>
@@ -788,6 +789,7 @@ export function BoiteApp() {
               <li>Conservation prolongée</li>
               <li>Domaines personnalisés</li>
             </ul>
+            {isPro ? null : (
             <div style={{ marginTop: 14 }}>
               <button
                 className="btn btn-pro"
@@ -799,11 +801,13 @@ export function BoiteApp() {
                 Passer à Pro
               </button>
             </div>
+            )}
           </article>
         </section>
+        )}
 
         <footer className="footer">
-          Connecté en tant que {user.email}. Les quotas gratuits sont appliqués côté serveur
+          Connecté en tant que {user.email}. Les quotas sont appliqués côté serveur
           et restent liés à votre compte. N&apos;utilisez pas une adresse temporaire pour un
           compte sensible ou durable. La réception actuelle s&apos;appuie sur l&apos;API
           publique{" "}
@@ -814,8 +818,10 @@ export function BoiteApp() {
           <a href="https://www.guerrillamail.com" target="_blank" rel="noopener noreferrer">
             Guerrilla Mail
           </a>{" "}
-          en secours si aucun domaine mail.tm n&apos;est disponible. Le paiement Pro passe
-          par FedaPay : Mobile Money MTN, Moov, Celtiis, ou carte.
+          en secours si aucun domaine mail.tm n&apos;est disponible.
+          {isBeta
+            ? " Ce compte bêta sert uniquement aux essais."
+            : " Le paiement Pro passe par FedaPay : Mobile Money MTN, Moov, Celtiis, ou carte."}
         </footer>
 
         <AnimatePresence>
