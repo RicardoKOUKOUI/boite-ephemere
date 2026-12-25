@@ -1,7 +1,7 @@
 import { sql } from "@/lib/db";
 import { deliverFakeMessage, fakeProviderEnabled } from "@/lib/email/fake";
 import { frenchError, json, storageFailure } from "@/lib/http";
-import { ensureSession } from "@/lib/session";
+import { requireUserSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const session = await ensureSession(request);
+    const session = await requireUserSession();
     let body: {
       mailboxId?: string;
       subject?: string;

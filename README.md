@@ -8,7 +8,9 @@ Application SaaS en français pour générer des adresses e-mail temporaires ré
 - 10 messages reçus au total, partagés entre ces adresses
 - Détection et copie des codes de vérification
 
-L'offre Pro (adresses et messages illimités, conservation prolongée, domaines personnalisés) est présentée dans l'interface. Le paiement n'est pas encore branché : les visiteurs peuvent seulement réserver un accès anticipé, sans saisir de carte.
+L'offre gratuite s'ouvre après connexion. Les visiteurs peuvent créer un compte avec leur e-mail, ou continuer avec Google lorsque les identifiants Google sont configurés.
+
+L'offre Pro (adresses et messages illimités, conservation prolongée, domaines personnalisés) se paie via FedaPay : Mobile Money MTN, Moov, Celtiis, ou carte.
 
 ## Architecture
 
@@ -43,6 +45,13 @@ Aucune base externe n'est requise en local. L'application crée `.pglite/` autom
 Sans `DATABASE_URL` (ou équivalent Postgres), l'application refuse de démarrer en production serverless afin de ne pas contourner les quotas.
 
 `mail.tm` et Guerrilla Mail ne demandent pas de clé API. Aucun secret n'est nécessaire pour la réception actuelle.
+
+Pour la connexion Google et le paiement, ajoutez aussi sur Vercel :
+- `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, avec l'URL de retour `https://boite-ephemere.vercel.app/api/auth/google/callback`
+- `FEDAPAY_SECRET_KEY`, et `FEDAPAY_ENV=live` une fois le compte FedaPay passé en production
+- `APP_URL=https://boite-ephemere.vercel.app`
+
+Le compte FedaPay s'ouvre gratuitement. Les frais sont prélevés sur chaque paiement, sans abonnement obligatoire pour démarrer.
 
 ## Tests
 

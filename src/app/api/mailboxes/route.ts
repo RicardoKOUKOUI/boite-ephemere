@@ -1,13 +1,13 @@
 import { createMailboxForSession, getAppState } from "@/lib/inbox";
 import { frenchError, json, rateLimit, storageFailure } from "@/lib/http";
-import { clientIp, ensureSession } from "@/lib/session";
+import { clientIp, requireUserSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const session = await ensureSession(request);
+    const session = await requireUserSession();
     if (!(await rateLimit(`create:${session.id}`, 8, 60_000))) {
       return frenchError("Trop de tentatives. Patientez un instant.", 429);
     }

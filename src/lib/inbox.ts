@@ -9,6 +9,8 @@ import {
   FREE_MAILBOX_LIMIT,
   FREE_MESSAGE_LIMIT,
   IP_MAILBOX_DAILY_LIMIT,
+  PRO_MAILBOX_LIMIT,
+  PRO_MESSAGE_LIMIT,
   SYNC_MIN_INTERVAL_MS,
   canCreateMailbox,
   isMessageQuotaReached,
@@ -40,7 +42,7 @@ export type MessageDetail = MessageListItem & {
 };
 
 export type AppState = {
-  plan: "free";
+  plan: "free" | "pro";
   quotas: {
     mailboxesUsed: number;
     mailboxesLimit: number;
@@ -113,6 +115,11 @@ async function saveCredentials(mailboxId: string, credentials: ProviderCredentia
   ]);
 }
 
+async function sessionIsPro(sessionId: string): Promise<boolean> {
+  const rows = await sql<{ plan: string }>("select plan from sessions where id = $1", [sessionId]);
+  return rows[0]?.plan === "pro";
+}
+
 export async function getAppState(
   sessionId: string,
   mailboxId?: string | null,
@@ -146,20 +153,23 @@ export async function getAppState(
     "select coalesce((select locked_count from session_locks where session_id = $1), 0) as locked_count",
     [sessionId],
   );
+  const pro = await sessionIsPro(sessionId);
+  const mailboxesLimit = pro ? PRO_MAILBOX_LIMIT : FREE_MAILBOX_LIMIT;
+  const messagesLimit = pro ? PRO_MESSAGE_LIMIT : FREE_MESSAGE_LIMIT;
 
   return {
-    plan: "free",
+    plan: pro ? "pro" : "free",
     quotas: {
       mailboxesUsed: mailboxes.length,
-      mailboxesLimit: FREE_MAILBOX_LIMIT,
+      mailboxesLimit,
       messagesUsed,
-      messagesLimit: FREE_MESSAGE_LIMIT,
+      messagesLimit,
     },
     mailboxes: mailboxes.map(publicMailbox),
     messages: messages.map(listItem),
     lockedCount: Number(locked[0]?.locked_count ?? 0),
-    mailboxLimitReached: !canCreateMailbox(mailboxes.length),
-    messageLimitReached: isMessageQuotaReached(messagesUsed),
+    mailboxLimitReached: !canCreateMailbox(mailboxes.length, pro),
+    messageLimitReached: isMessageQuotaReached(messagesUsed, pro),
     earlyAccessReserved: reserved.length > 0,
     provider: getEmailProvider().id,
   };
@@ -174,11 +184,14 @@ export async function createMailboxForSession(
     [sessionId],
   );
   const used = Number(existing[0]?.count ?? 0);
-  if (!canCreateMailbox(used)) {
+  const pro = await sessionIsPro(sessionId);
+  if (!canCreateMailbox(used, pro)) {
     return {
-      error: "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
+      error: pro
+        ? "Vous avez atteint la limite d'adresses Pro."
+        : "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
       status: 403,
-      upgrade: true,
+      upgrade: !pro,
     };
   }
 
@@ -207,7 +220,7 @@ export async function createMailboxForSession(
       "select count(*)::text as count from mailboxes where session_id = $1",
       [sessionId],
     );
-    if (!canCreateMailbox(Number(countRows[0]?.count ?? 0))) {
+    if (!canCreateMailbox(Number(countRows[0]?.count ?? 0), pro)) {
       return null;
     }
     const rows = await query<MailboxRow>(
@@ -229,9 +242,11 @@ export async function createMailboxForSession(
 
   if (!inserted) {
     return {
-      error: "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
+      error: pro
+        ? "Vous avez atteint la limite d'adresses Pro."
+        : "Vous avez atteint la limite de 3 adresses temporaires gratuites.",
       status: 403,
-      upgrade: true,
+      upgrade: !pro,
     };
   }
 
@@ -250,6 +265,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
     "select * from mailboxes where session_id = $1 order by created_at asc",
     [sessionId],
   );
+  const pro = await sessionIsPro(sessionId);
   let lockedCount = 0;
 
   for (const mailbox of mailboxes) {
@@ -283,7 +299,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
         "select count(*)::text as count from messages where session_id = $1",
         [sessionId],
       );
-      if (remainingMessageSlots(Number(count ?? 0)) <= 0) {
+      if (remainingMessageSlots(Number(count ?? 0), pro) <= 0) {
         lockedCount += 1;
         continue;
       }
@@ -302,7 +318,7 @@ export async function syncSessionInbox(sessionId: string, force = false): Promis
           "select count(*)::text as count from messages where session_id = $1",
           [sessionId],
         );
-        if (remainingMessageSlots(Number(countRows[0]?.count ?? 0)) <= 0) {
+        if (remainingMessageSlots(Number(countRows[0]?.count ?? 0), pro) <= 0) {
           lockedCount += 1;
           return;
         }
